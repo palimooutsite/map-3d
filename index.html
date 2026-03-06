@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>3D World Map - Negara & Provinsi</title>
+    <style>
+      :root { color-scheme: dark; font-family: Inter, system-ui, sans-serif; }
+      body { margin:0; overflow:hidden; background: radial-gradient(circle at top,#132753,#05070f 70%); color:#f3f6ff; }
+      #globeCanvas { position:fixed; inset:0; width:100vw; height:100vh; }
+      .ui { position:fixed; top:16px; left:16px; z-index:10; width:min(370px,calc(100vw - 32px));
+        background:rgba(10,17,34,.85); border:1px solid rgba(182,209,255,.26); border-radius:12px; padding:14px; }
+      .ui h1{ margin:0 0 8px; font-size:1.05rem; }
+      .ui p { margin:0 0 10px; font-size:.9rem; color:#d5e3ff; line-height:1.4; }
+      select{ width:100%; padding:10px; border-radius:8px; border:1px solid rgba(180,210,255,.3); background:#0d1530; color:#fff; margin-bottom:12px; }
+      .info { border-top:1px solid rgba(180,210,255,.3); padding-top:10px; }
+      .info h2{ margin:0; font-size:1rem; }
+      .subtitle{ margin-top:4px; color:#89d4ff; font-size:.85rem; }
+      .provinces{ margin-top:10px; display:grid; gap:8px; max-height:32vh; overflow:auto; }
+      .province-card{ border:1px solid rgba(255,255,255,.16); border-radius:8px; background:rgba(255,255,255,.03); padding:8px; }
+      .province-card strong{display:block; margin-bottom:3px;}
+    </style>
+  </head>
+  <body>
+    <canvas id="globeCanvas"></canvas>
+    <aside class="ui">
+      <h1>Peta Dunia 3D Interaktif</h1>
+      <p>Pilih negara untuk zoom-in dan menampilkan provinsi 3D, judul, serta deskripsi.</p>
+      <label for="countrySelect">Negara</label>
+      <select id="countrySelect"></select>
+      <section class="info" id="countryInfo"><h2>Memuat data...</h2></section>
+    </aside>
+    <script type="module" src="main.js"></script>
+  </body>
+</html>
