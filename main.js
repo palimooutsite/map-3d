@@ -60,8 +60,17 @@ let targetLon = 0;
 let zoom = 1;
 let targetZoom = 1;
 let time = 0;
+let isDragging = false;
+let lastPointer = { x: 0, y: 0 };
 
 let currentCountry = countries[0];
+
+const stars = Array.from({ length: 220 }, () => ({
+  x: Math.random(),
+  y: Math.random(),
+  r: Math.random() * 1.35 + 0.25,
+  twinkle: Math.random() * Math.PI * 2,
+}));
 
 function resize() {
   width = canvas.width = window.innerWidth * devicePixelRatio;
@@ -75,6 +84,20 @@ window.addEventListener('resize', resize);
 resize();
 
 function toRad(v) { return (v * Math.PI) / 180; }
+function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
+
+function pseudoNoise(lat, lon) {
+  const a = Math.sin(toRad(lat * 4 + lon * 0.8));
+  const b = Math.sin(toRad(lat * 1.7 - lon * 2.3));
+  const c = Math.cos(toRad(lat * 6.2 + lon * 3.8));
+  return (a * 0.42 + b * 0.36 + c * 0.22 + 1) / 2;
+}
+
+function terrainHeight(lat, lon) {
+  const eqDry = Math.cos(toRad(lat)) * 0.15;
+  return pseudoNoise(lat, lon) + eqDry;
+}
+
 function project(lat, lon) {
   const latR = toRad(lat);
   const lonR = toRad(lon);
@@ -95,28 +118,88 @@ function project(lat, lon) {
     x: width / 2 + x1 * radius * zoom,
     y: height / 2 - y2 * radius * zoom,
     z: z2,
+    nx: x1,
+    ny: y2,
   };
+}
+
+function drawStars() {
+  stars.forEach((star, i) => {
+    const pulse = 0.55 + 0.45 * Math.sin(time * 1.3 + star.twinkle + i * 0.03);
+    ctx.beginPath();
+    ctx.fillStyle = `rgba(221,235,255,${0.18 + pulse * 0.48})`;
+    ctx.arc(star.x * width, star.y * height, star.r * devicePixelRatio, 0, Math.PI * 2);
+    ctx.fill();
+  });
 }
 
 function drawGlobe() {
   ctx.clearRect(0, 0, width, height);
+  drawStars();
+
   const cx = width / 2;
   const cy = height / 2;
-  const grd = ctx.createRadialGradient(cx - radius * 0.3, cy - radius * 0.3, radius * 0.2, cx, cy, radius * 1.1);
-  grd.addColorStop(0, '#2f80ff');
-  grd.addColorStop(1, '#0a2559');
+  const globeRadius = radius * zoom;
+
+  const grd = ctx.createRadialGradient(cx - globeRadius * 0.28, cy - globeRadius * 0.34, globeRadius * 0.18, cx, cy, globeRadius * 1.08);
+  grd.addColorStop(0, '#4fb0ff');
+  grd.addColorStop(0.45, '#0f4f9b');
+  grd.addColorStop(1, '#05214b');
 
   ctx.beginPath();
-  ctx.arc(cx, cy, radius * zoom, 0, Math.PI * 2);
+  ctx.arc(cx, cy, globeRadius, 0, Math.PI * 2);
   ctx.fillStyle = grd;
   ctx.fill();
 
-  ctx.strokeStyle = 'rgba(148,195,255,0.32)';
-  ctx.lineWidth = 1.2 * devicePixelRatio;
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, globeRadius, 0, Math.PI * 2);
+  ctx.clip();
 
+  const cell = 7;
+  for (let lat = -82; lat <= 82; lat += cell) {
+    for (let lon = -180; lon <= 180; lon += cell) {
+      const p = project(lat, lon);
+      if (p.z < -0.02) continue;
+
+      const h = terrainHeight(lat, lon);
+      const coast = Math.abs(0.5 - h);
+      const light = clamp(0.45 + p.nx * 0.22 + p.ny * 0.3, 0.15, 1);
+
+      let base;
+      if (h < 0.47) {
+        const deep = clamp((0.47 - h) * 2.4, 0, 1);
+        base = [11 + deep * 18, 49 + deep * 25, 107 + deep * 32];
+      } else if (h < 0.54) {
+        const wet = clamp(1 - coast * 11, 0, 1);
+        base = [40 + wet * 85, 120 + wet * 78, 66 + wet * 40];
+      } else if (h < 0.7) {
+        const green = clamp((h - 0.54) * 4.2, 0, 1);
+        base = [49 + green * 52, 99 + green * 76, 40 + green * 48];
+      } else if (h < 0.83) {
+        const rock = clamp((h - 0.7) * 7, 0, 1);
+        base = [105 + rock * 55, 96 + rock * 53, 86 + rock * 48];
+      } else {
+        const snow = clamp((h - 0.83) * 6, 0, 1);
+        base = [185 + snow * 60, 191 + snow * 56, 197 + snow * 54];
+      }
+
+      const r = clamp(base[0] * light, 0, 255);
+      const g = clamp(base[1] * light, 0, 255);
+      const b = clamp(base[2] * light, 0, 255);
+
+      ctx.fillStyle = `rgb(${r},${g},${b})`;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, Math.max(2, globeRadius * 0.016), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  ctx.strokeStyle = 'rgba(170,217,255,0.16)';
+  ctx.lineWidth = 1 * devicePixelRatio;
   for (let lat = -60; lat <= 60; lat += 20) {
     ctx.beginPath();
-    for (let lon = -180; lon <= 180; lon += 5) {
+    for (let lon = -180; lon <= 180; lon += 4) {
       const p = project(lat, lon);
       if (lon === -180) ctx.moveTo(p.x, p.y);
       else ctx.lineTo(p.x, p.y);
@@ -133,6 +216,17 @@ function drawGlobe() {
     }
     ctx.stroke();
   }
+
+  ctx.restore();
+
+  const atmosphere = ctx.createRadialGradient(cx, cy, globeRadius * 0.92, cx, cy, globeRadius * 1.2);
+  atmosphere.addColorStop(0, 'rgba(124,193,255,0)');
+  atmosphere.addColorStop(0.8, 'rgba(102,179,255,0.2)');
+  atmosphere.addColorStop(1, 'rgba(80,150,255,0.32)');
+  ctx.beginPath();
+  ctx.arc(cx, cy, globeRadius * 1.17, 0, Math.PI * 2);
+  ctx.fillStyle = atmosphere;
+  ctx.fill();
 }
 
 function drawProvinceBars() {
@@ -158,11 +252,11 @@ function drawProvinceBars() {
 
     const titleY = point.y - h - 14 * devicePixelRatio;
     ctx.fillStyle = 'rgba(8,12,23,0.82)';
+    ctx.font = `${13 * devicePixelRatio}px sans-serif`;
     const textWidth = ctx.measureText(province.name).width + 24 * devicePixelRatio;
     ctx.fillRect(point.x - textWidth / 2, titleY - 16 * devicePixelRatio, textWidth, 24 * devicePixelRatio);
 
     ctx.fillStyle = '#dff0ff';
-    ctx.font = `${13 * devicePixelRatio}px sans-serif`;
     ctx.textAlign = 'center';
     ctx.fillText(province.name, point.x, titleY);
   });
@@ -197,9 +291,29 @@ countries.forEach((country) => {
 select.addEventListener('change', (event) => setCountry(event.target.value));
 setCountry(countries[0].id);
 
+canvas.addEventListener('pointerdown', (event) => {
+  isDragging = true;
+  lastPointer = { x: event.clientX, y: event.clientY };
+});
+window.addEventListener('pointerup', () => { isDragging = false; });
+window.addEventListener('pointermove', (event) => {
+  if (!isDragging) return;
+  const dx = event.clientX - lastPointer.x;
+  const dy = event.clientY - lastPointer.y;
+  targetLon -= dx * 0.2;
+  targetLat = clamp(targetLat + dy * 0.14, -70, 70);
+  lastPointer = { x: event.clientX, y: event.clientY };
+});
+
+window.addEventListener('wheel', (event) => {
+  event.preventDefault();
+  const delta = event.deltaY > 0 ? -0.08 : 0.08;
+  targetZoom = clamp(targetZoom + delta, 0.8, 2.3);
+}, { passive: false });
+
 function animate() {
   time += 0.015;
-  if (!document.activeElement || document.activeElement !== select) {
+  if (!isDragging && (!document.activeElement || document.activeElement !== select)) {
     targetLon += 0.04;
   }
 
